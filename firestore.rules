@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "atende.gsa@gmail.com" ||
+        (exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.tipo_usuario == 'ADMIN')
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['nome_completo', 'email', 'tipo_usuario']) &&
+             data.nome_completo is string && data.nome_completo.size() <= 200 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.tipo_usuario in ['ADMIN', 'CONCILIADOR', 'ADVOGADO', 'CLIENTE'];
+    }
+
+    function isValidProcess(data) {
+      return data.keys().hasAll(['status', 'data_abertura', 'cliente_nome']) &&
+             data.status is string && data.status.size() <= 50 &&
+             (data.data_abertura is string || data.data_abertura is timestamp) &&
+             data.cliente_nome is string && data.cliente_nome.size() <= 200;
+    }
+
+    function isValidAudit(data) {
+      return data.keys().hasAll(['processo_id', 'banco_contrato', 'taxa_juros_identificada']) &&
+             isValidId(data.processo_id) &&
+             data.banco_contrato is string && data.banco_contrato.size() <= 100 &&
+             data.taxa_juros_identificada is number;
+    }
+
+    // --- Match Groups ---
+
+    // Health Check (for server initialization)
+    match /health/check {
+      allow read, write: if true;
+    }
+
+    // 1. User Profiles
+    match /usuarios/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow create: if isOwner(userId) && isValidUser(incoming()) && (
+        incoming().tipo_usuario == 'CLIENTE' || 
+        (request.auth.token.email == "atende.gsa@gmail.com" && incoming().tipo_usuario == 'ADMIN')
+      );
+      allow update: if (isOwner(userId) && 
+                       isValidUser(incoming()) && 
+                       incoming().tipo_usuario == existing().tipo_usuario &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nome_completo', 'documento', 'whatsapp', 'email'])) 
+                    || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // 2. Leads & Public Analysis
+    match /leads/{leadId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if true; // Public creation
+      allow update: if isAdmin() || (
+        // Allow clients/anonymous to update their lead status after payment
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'checkoutRef']) &&
+        (incoming().status == 'PAGO_ENVIADO' || incoming().status == 'AGUARDANDO_PAGAMENTO')
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 3. Process Management
+    match /processos/{processId} {
+      allow get: if (isSignedIn() && (resource.data.cliente_id == request.auth.uid || isAdmin())) || true; // Allow public GET for anonymous tracking if using ID
+      allow list: if (isSignedIn() && resource.data.cliente_id == request.auth.uid) || isAdmin();
+      
+      allow create: if isValidProcess(incoming());
+      allow update: if (
+        isAdmin() || 
+        (isSignedIn() && resource.data.cliente_id == request.auth.uid && 
+         isValidProcess(incoming()) &&
+         incoming().cliente_id == existing().cliente_id &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'ultima_atualizacao'])) // Limited client updates
+      );
+    }
+
+    // 4. Public Tracking
+    match /consulta_publica/{id} {
+      allow read: if true;
+      allow create: if true;
+      allow update: if isAdmin();
+    }
+
+    // 5. Audit Details
+    match /auditoria_rx/{auditId} {
+      allow read: if isSignedIn();
+      allow create: if isValidAudit(incoming());
+      allow update, delete: if isAdmin();
+    }
+
+    // 6. Config
+    match /config/tracking {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 7. Conflicts & Registration
+    match /conflitos_cadastro/{conflictId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 8. Financial Transactions
+    match /financeiro_transacoes/{txId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.cliente_id == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    // 9. Notifications Log
+    match /notificacoes_enviadas/{id} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
+

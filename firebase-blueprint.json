@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Gerencia quem acessa o sistema.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "UUID (UID do Firebase Auth)" },
+        "nome_completo": { "type": "string", "description": "Nome completo do usuário" },
+        "documento": { "type": "string", "description": "CPF ou CNPJ" },
+        "tipo_usuario": { 
+          "type": "string", 
+          "enum": ["ADMIN", "CONCILIADOR", "ADVOGADO", "CLIENTE"],
+          "description": "Papel do usuário no sistema"
+        },
+        "email": { "type": "string", "format": "email", "description": "E-mail de acesso" },
+        "whatsapp": { "type": "string", "description": "Número para notificações" }
+      },
+      "required": ["id", "nome_completo", "tipo_usuario", "email"]
+    },
+    "Process": {
+      "title": "Process",
+      "description": "O coração do SaaS - Gestão de processos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "UUID do processo" },
+        "nup": { "type": "string", "description": "Número Único de Processo (Ex: GSA-2026-0001)" },
+        "status": {
+          "type": "string",
+          "enum": ["LEAD_NOVO", "AGUARDANDO_TAP", "TRIAGEM", "NOTIFICACAO", "AUDIENCIA", "ACORDO", "ENCERRADO", "JUDICIAL"],
+          "description": "Status atual do processo"
+        },
+        "valor_causa": { "type": "number", "description": "Valor da causa" },
+        "valor_estimado_recuperacao": { "type": "number", "description": "Valor estimado de recuperação" },
+        "tipo_acao": { "type": "string", "description": "Ex: Revisional Consignado" },
+        "data_abertura": { "type": "string", "format": "date-time", "description": "Data de abertura" },
+        "ultima_atualizacao": { "type": "string", "format": "date-time", "description": "Última atualização de status" },
+        "cliente_id": { "type": "string", "description": "FK para usuarios.id" },
+        "cliente_nome": { "type": "string", "description": "Nome do cliente" },
+        "data_pagamento_tap": { "type": "string", "format": "date-time", "description": "Data do pagamento da TAP" },
+        "metodo_pagamento": { "type": "string", "enum": ["MANUAL", "AUTOMATICO"], "description": "Método de pagamento da TAP" },
+        "observacoes_internas": { "type": "string", "description": "Notas visíveis apenas para o Admin" },
+        "logs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string" },
+              "data": { "type": "string", "format": "date-time" },
+              "mensagem": { "type": "string" }
+            }
+          }
+        }
+      },
+      "required": ["nup", "status", "cliente_id", "data_abertura"]
+    },
+    "RXAudit": {
+      "title": "RXAudit",
+      "description": "Específica para o motor de prospecção.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "UUID da auditoria" },
+        "processo_id": { "type": "string", "description": "FK para processos.id" },
+        "banco_contrato": { "type": "string", "description": "Nome do banco" },
+        "taxa_juros_identificada": { "type": "number", "description": "Taxa de juros identificada" },
+        "valor_parcela": { "type": "number", "description": "Valor da parcela" },
+        "rmc_detectada": { "type": "boolean", "description": "Se foi detectada margem RMC" },
+        "resumo_ia": { "type": "string", "description": "Análise gerada pelo Gemini" },
+        "criado_em": { "type": "string", "format": "date-time", "description": "Data de criação" }
+      },
+      "required": ["processo_id", "banco_contrato", "taxa_juros_identificada", "criado_em"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Controla a TAP e os repasses.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "UUID da transação" },
+        "processo_id": { "type": "string", "description": "FK para processos.id" },
+        "tipo_taxa": { 
+          "type": "string", 
+          "enum": ["TAP", "SUCCESS_FEE", "HONORARIOS"],
+          "description": "Tipo da taxa cobrada"
+        },
+        "valor": { "type": "number", "description": "Valor da transação" },
+        "status_pagamento": { 
+          "type": "string", 
+          "enum": ["PENDENTE", "PAGO", "CANCELADO"],
+          "description": "Status do pagamento"
+        },
+        "split_parceiro": { "type": "number", "description": "Valor a repassar para quem indicou" }
+      },
+      "required": ["processo_id", "tipo_taxa", "valor", "status_pagamento"]
+    }
+  },
+  "firestore": {
+    "/usuarios/{userId}": {
+      "schema": "User",
+      "description": "Coleção de usuários."
+    },
+    "/processos/{processId}": {
+      "schema": "Process",
+      "description": "Coleção de processos."
+    },
+    "/auditoria_rx/{auditId}": {
+      "schema": "RXAudit",
+      "description": "Coleção de auditorias de RX."
+    },
+    "/financeiro_transacoes/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Coleção de transações financeiras."
+    },
+    "/consulta_publica/{id}": {
+      "schema": {
+        "title": "PublicTracking",
+        "type": "object",
+        "properties": {
+          "nup": { "type": "string" },
+          "status": { "type": "string" },
+          "cliente_documento": { "type": "string" }
+        }
+      },
+      "description": "Dados públicos para acompanhamento."
+    },
+    "/config/tracking": {
+      "schema": {
+        "title": "AppConfig",
+        "type": "object",
+        "properties": {
+          "activeGateway": { "type": "string" },
+          "asaasKey": { "type": "string" },
+          "mercadoPagoKey": { "type": "string" }
+        }
+      },
+      "description": "Configurações globais do sistema."
+    }
+  }
+}
