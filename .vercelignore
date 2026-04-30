@@ -1,4 +1,5 @@
 functions
+_functions_unused
 .github
 *.py
 gsa_api_auditoria.py

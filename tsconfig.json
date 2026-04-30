@@ -23,5 +23,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "functions"]
+  "exclude": ["node_modules", "functions", "_functions_unused"]
 }

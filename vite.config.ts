@@ -18,14 +18,18 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
-          manualChunks: {
-            vendor: ['react', 'react-dom', 'react-router-dom'],
-            firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
-            ui: ['lucide-react', 'motion/react'],
-          },
-        },
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('firebase')) return 'firebase';
+              if (id.includes('lucide-react')) return 'ui';
+              if (id.includes('motion')) return 'ui';
+              if (id.includes('jspdf')) return 'libs';
+              return 'vendor';
+            }
+          }
+        }
       },
-      chunkSizeWarningLimit: 1000,
+      chunkSizeWarningLimit: 2000,
     },
     resolve: {
       alias: {
