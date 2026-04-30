@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
 import admin from "firebase-admin";
@@ -10,6 +9,7 @@ import { readFileSync } from "fs";
 import { GoogleGenAI } from "@google/genai";
 import nodemailer from "nodemailer";
 
+const app = express();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -111,7 +111,6 @@ async function startServer() {
       console.error("🛑 CRITICAL: Failed to initialize database. Some features will be unavailable.");
   }
 
-  const app = express();
   const PORT = getConfiguredPort();
 
   // Middlewares globais
@@ -473,7 +472,8 @@ async function startServer() {
     const TAP_VALUE = 347.00;
 
     // Simulação de integração com Gateway (Asaas/Iugu)
-    const paymentLink = `https://checkout.72hrs.info/pay/${processId}`;
+    const host = req.headers.host || "72hrs.info";
+    const paymentLink = `https://checkout.${host}/pay/${processId}`;
     
     res.json({
       success: true,
@@ -736,7 +736,6 @@ async function startServer() {
 
       // 1. AI Analysis fallback to backend if not provided by client, or just do it here
       try {
-        const { GoogleGenAI } = await import("@google/genai");
         const apiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : "";
         if (apiKey) {
             const genAI = new GoogleGenAI({ apiKey });
@@ -1829,7 +1828,8 @@ async function startServer() {
   app.post("/api/webhooks/mercadopago", mpWebhook);
 
   // Vite middleware for development
-  if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -1837,26 +1837,33 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    console.log(`[SERVER] Serving static files from: ${distPath}`);
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-  });
+  // Always listen on the configured port for Cloud Run, but NOT on Vercel
+  if (!process.env.VERCEL) {
+    const server = app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
 
-  server.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code === "EADDRINUSE") {
-      console.error(`Porta ${PORT} ja esta em uso.`);
-      console.error("Finalize o processo antigo ou rode com outra porta, exemplo: npm run dev -- --port 3001");
+    server.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "EADDRINUSE") {
+        console.error(`Porta ${PORT} ja esta em uso.`);
+        process.exit(1);
+      }
+      console.error("Falha ao iniciar servidor:", error);
       process.exit(1);
-    }
-
-    console.error("Falha ao iniciar servidor:", error);
-    process.exit(1);
-  });
+    });
+  }
 }
 
-startServer();
+await startServer().catch(err => {
+  console.error("🛑 CRITICAL: Failed to start server:", err);
+  process.exit(1);
+});
+
+export default app;

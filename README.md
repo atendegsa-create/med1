@@ -20,9 +20,15 @@ O **GSA Câmara** é uma solução LegalTech SaaS estruturada para facilitar a j
 - `/functions`: Firebase Cloud Functions para processamentos em segundo plano
 - `firestore.rules`: Regras de segurança para o banco de dados
 
-## 🌐 Domínio Oficial
+## 🌐 Domínio & SSL
 
-O projeto está configurado para operar sob o domínio: **72hrs.info**
+O projeto está configurado para operar preferencialmente sob o subdomínio: **gsacamara.72hrs.info**.
+
+### Corrigindo o erro `SSL_PROTOCOL_ERROR`:
+Se você visualizar este erro ao acessar o site:
+1. **Verificação de DNS**: Certifique-se de que o domínio ou subdomínio está apontado para o IP correto da sua hospedagem (Vercel/Firebase).
+2. **Certificado SSL**: No painel da sua hospedagem (ex: Vercel em **Settings > Domains**), certifique-se de que o domínio foi adicionado e que o status do certificado é "Valid".
+3. **Propagação**: Alterações de DNS podem levar de alguns minutos a algumas horas para propagar.
 
 ## 📝 Como Exportar para GitHub
 
